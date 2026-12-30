@@ -1,12 +1,11 @@
-name: VMRX Node & Miner — integrated Windows Core and Linux GUI
+name: Legacy v0.1.2 integrated Core and GUI preview
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/vmrx-branded-daemon-and-block1-sync]
-    # New main releases use the pinned, verified publish-v013-main.yml workflow.
-    # This v0.1.2 build must not attempt to republish new tags.
+    branches: [fix/vmrx-branded-daemon-and-block1-sync]
   pull_request:
+    branches: [fix/vmrx-branded-daemon-and-block1-sync]
 
 permissions:
   contents: read
