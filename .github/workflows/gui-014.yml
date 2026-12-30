@@ -66,4 +66,9 @@ jobs:
           tar -tzf VMRX-GUI-0.1.4-linux-x64.tar.gz | grep -Fx VMRX-Node-Miner
           sha256sum *.zip *.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
+          # The workflow token can create a new tag at the tip of main.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" || {
+            echo "main changed during packaging. Rebuild the current revision before tagging."
+            exit 1
+          }
           gh release create v0.1.4 --target "$GITHUB_SHA" --title 'VMRX 0.1.4 · Desktop GUI only | Deutsche Oberfläche' --notes-file ../RELEASE_NOTES_v0.1.4.md *.zip *.tar.gz SHA256SUMS
