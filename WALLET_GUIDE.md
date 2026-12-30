@@ -1,3 +1,7 @@
+# Wallet · GUI 0.1.4
+
+[Deutsche Anleitung](README.md) · Version 0.1.4 benötigt separat geprüfte VMRX-Komponenten. Die folgenden Paketangaben und englischen Schaltflächen beziehen sich auf die frühere Wallet-Beta.
+
 # VMRX Wallet Beta — portable VMRX Node & Miner desktop
 
 > **EXPERIMENTAL WALLET BETA — NOT A STABLE WALLET.** The packaged VMRX Core wallet beta includes fork-native `core/vmrx-wallet-rpc(.exe)` and `core/vmrxd(.exe)`; the ordinary v0.1.3 stable Core release does NOT include wallet RPC. Native Wallet RPC authenticated wallet creation, encrypted-file persistence, reopening, and fresh mnemonic restoration were verified on Windows and Linux in [cross-platform GitHub CI](https://github.com/ati1993de/vmrx-core/actions/runs/40190734788). **Real funded receiving/sending, historical founder wallet restoration and independent security audit are still UNVERIFIED. Do not use significant funds.**

@@ -1,7 +1,4 @@
-"""VMRX Node & Miner wallet integration beta (based on v0.1.2) — local-only desktop controller.
-
-Python 3.12 + Tkinter at runtime; VMRX Core wallet-RPC required for wallet operations.
-"""
+"""VMRX desktop controller 0.1.4."""
 from __future__ import annotations
 
 import os
@@ -26,8 +23,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("VMRX · Node, Miner & Wallet (beta)")
-        self.geometry("920x680")
-        self.minsize(820, 590)
+        self.geometry("1020x740")
+        self.minsize(800, 570)
         self.configure(bg=BG)
         self.work_queue: queue.Queue = queue.Queue()
         self.child: subprocess.Popen | None = None
@@ -42,9 +39,13 @@ class App(tk.Tk):
         self.background_mining = tk.BooleanVar(value=False)
         self.fields = {key: tk.StringVar(value="—") for key in
                        ("height", "difficulty", "peers", "sync", "mining", "speed", "hash", "node")}
-        self.status = tk.StringVar(value="Waiting for a local VMRX node · use Node Control to select the daemon")
+        self.status = tk.StringVar(value="Lokale Verbindung wird geprüft …")
         self._style()
+        self.step = tk.StringVar(value="Verbindung prüfen")
+        self.tip = tk.StringVar(value="Warte auf den lokalen Node …")
+        self.progress = tk.DoubleVar()
         self._build()
+        self.rpc_port.trace_add("write", lambda *_: self._display())
         self.after(150, self._drain)
         self.after(300, self._refresh_tick)
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -54,7 +55,7 @@ class App(tk.Tk):
         s.theme_use("clam")
         s.configure("TNotebook", background=BG, borderwidth=0)
         s.configure("TNotebook.Tab", background=SURFACE, foreground=MUTED,
-                    padding=(24, 11), font=("Segoe UI", 10, "bold"))
+                    padding=(16, 11), font=("Segoe UI", 10, "bold"))
         s.map("TNotebook.Tab", background=[("selected", SURFACE2)], foreground=[("selected", CYAN)])
         s.configure("TFrame", background=BG)
         s.configure("Surface.TFrame", background=SURFACE)
@@ -63,9 +64,41 @@ class App(tk.Tk):
         s.configure("Header.TLabel", background=BG, foreground=TEXT, font=("Segoe UI Semibold", 22))
         s.configure("Subheader.TLabel", background=BG, foreground=CYAN, font=("Segoe UI", 11, "bold"))
         s.configure("TEntry", padding=6, foreground="#102232", fieldbackground="#eef7fb")
-        s.configure("TButton", padding=(14, 9), font=("Segoe UI", 10))
+        s.configure("TButton", padding=(12, 8), font=("Segoe UI", 10))
         s.configure("TCheckbutton", background=BG, foreground=TEXT)
         s.map("TCheckbutton", foreground=[("disabled", MUTED)])
+
+        s.configure("TButton", background=SURFACE2, foreground=TEXT, borderwidth=0)
+        s.map("TButton", background=[("active", "#35516a")], foreground=[("disabled", MUTED)])
+        s.configure("Primary.TButton", background=CYAN, foreground=BG, font=("Segoe UI", 10, "bold"))
+        s.map("Primary.TButton", background=[("active", GREEN)])
+        s.configure("Horizontal.TProgressbar", background=CYAN, troughcolor=SURFACE2, borderwidth=0)
+        s.map("TCheckbutton", background=[("active", SURFACE2)])
+
+    def _page(self, title):
+        page = ttk.Frame(self.tabs)
+        self.tabs.add(page, text=title)
+        canvas = tk.Canvas(page, bg=BG, highlightthickness=0)
+        scroll = ttk.Scrollbar(page, command=canvas.yview)
+        scroll.pack(side="right", fill="y")
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(fill="both", expand=True)
+        body = ttk.Frame(canvas)
+        window = canvas.create_window(0, 0, window=body, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
+        body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        return body
+
+    def _wheel(self, event):
+        widget = event.widget
+        while isinstance(widget, tk.Misc) and widget != self:
+            if isinstance(widget, (tk.Text, ttk.Spinbox)):
+                return
+            if isinstance(widget, tk.Canvas):
+                if widget.yview() != (0.0, 1.0):
+                    widget.yview_scroll(-1 if event.num == 4 or event.delta > 0 else 1, "units")
+                return
+            widget = widget.master
 
     def _build(self):
         bar = tk.Frame(self, bg=BG)
@@ -85,20 +118,18 @@ class App(tk.Tk):
         tk.Label(titles, text="VMRX", fg=TEXT, bg=BG, font=("Segoe UI", 23, "bold")).pack(anchor="w")
         tk.Label(titles, text="VARGAMESH RX  /  RANDOMX MAINNET", fg=CYAN, bg=BG,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w")
-        tk.Label(bar, text="WALLET BETA  •  LOCAL RPC", bg=SURFACE, fg=CYAN,
+        tk.Label(bar, text="v0.1.4    /    WALLET BETA", bg=SURFACE, fg=CYAN,
                  font=("Segoe UI", 9, "bold"), padx=13, pady=8).pack(side="right")
         self.tabs = ttk.Notebook(self)
         self.tabs.pack(fill="both", expand=True, padx=24)
-        dashboard = ttk.Frame(self.tabs)
-        mining = ttk.Frame(self.tabs)
-        node = ttk.Frame(self.tabs)
-        about = ttk.Frame(self.tabs)
-        self.tabs.add(dashboard, text="Dashboard")
-        self.tabs.add(mining, text="CPU Mining")
-        self.tabs.add(node, text="Node Control")
+        dashboard = self._page("Übersicht")
+        node = self._page("Node")
+        mining = self._page("CPU-Mining")
         wallet = ttk.Frame(self.tabs)
         self.tabs.add(wallet, text="Wallet (Beta)")
-        self.tabs.add(about, text="About & Safety")
+        about = self._page("Anleitung & Hilfe")
+        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.bind(event, self._wheel)
         self._dashboard(dashboard)
         self._mining(mining)
         self._node(node)
@@ -110,110 +141,111 @@ class App(tk.Tk):
         tk.Label(bottom, textvariable=self.status, bg=BG, fg=MUTED,
                  wraplength=700, anchor="w", justify="left",
                  font=("Segoe UI", 9)).pack(side="left", fill="x", expand=True)
-        ttk.Button(bottom, text="Refresh now", command=self.refresh).pack(side="right")
+        ttk.Button(bottom, text="Aktualisieren", command=self.refresh).pack(side="right")
 
     def _heading(self, parent, title, text):
         tk.Label(parent, text=title, bg=BG, fg=TEXT,
                  font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=14, pady=(23, 5))
         tk.Label(parent, text=text, bg=BG, fg=MUTED,
-                 font=("Segoe UI", 10), wraplength=760, justify="left").pack(anchor="w", padx=14)
+                 font=("Segoe UI", 10), wraplength=690, justify="left").pack(anchor="w", padx=14)
 
     def _card(self, parent, title, variable, color=TEXT):
-        frame = tk.Frame(parent, bg=SURFACE, padx=20, pady=18)
+        frame = tk.Frame(parent, bg=SURFACE, padx=20, pady=14)
         tk.Label(frame, text=title.upper(), bg=SURFACE, fg=MUTED,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w")
         tk.Label(frame, textvariable=variable, bg=SURFACE, fg=color,
-                 font=("Segoe UI", 21, "bold"), wraplength=310).pack(anchor="w", pady=(9, 0))
+                 font=("Segoe UI", 16, "bold"), wraplength=195).pack(anchor="w", pady=(9, 0))
         return frame
 
     def _dashboard(self, frame):
-        self._heading(frame, "Network overview", "Local VMRX daemon status · Offline? Open Node Control to choose and start the real VMRX Core binary.")
+        panel = tk.Frame(frame, bg=SURFACE, padx=20, pady=17)
+        panel.pack(fill="x", padx=20, pady=(20, 0))
+        self.next_button = ttk.Button(panel, style="Primary.TButton", text="Zum Node",
+                                      command=lambda: self.tabs.select(1))
+        self.next_button.pack(side="right", padx=(12, 0))
+        tk.Label(panel, textvariable=self.step, fg=TEXT, bg=SURFACE,
+                 font=("Segoe UI", 16, "bold")).pack(anchor="w")
+        tk.Label(panel, textvariable=self.tip, fg=MUTED, bg=SURFACE, wraplength=505,
+                 justify="left").pack(anchor="w", pady=(4, 12))
+        ttk.Progressbar(panel, variable=self.progress, maximum=100).pack(fill="x")
         cards = tk.Frame(frame, bg=BG)
         cards.pack(fill="both", expand=False, padx=14, pady=22)
         for i, (label, value, color) in enumerate([
-            ("Blockchain height", self.fields["height"], TEXT),
-            ("Peer connections", self.fields["peers"], CYAN),
-            ("Network difficulty", self.fields["difficulty"], TEXT),
-            ("Synchronization", self.fields["sync"], GREEN),
-            ("RandomX mining", self.fields["mining"], TEXT),
-            ("Current hashrate", self.fields["speed"], CYAN),
+            ("Blockhöhe", self.fields["height"], TEXT),
+            ("Peers", self.fields["peers"], CYAN),
+            ("Schwierigkeit", self.fields["difficulty"], TEXT),
+            ("Synchronisierung", self.fields["sync"], GREEN),
+            ("CPU-Mining", self.fields["mining"], TEXT),
+            ("Hashrate", self.fields["speed"], CYAN),
         ]):
             card = self._card(cards, label, value, color)
             card.grid(row=i // 3, column=i % 3, sticky="nsew", padx=7, pady=7)
         for c in range(3):
-            cards.grid_columnconfigure(c, weight=1)
-        tk.Label(frame, text="CHAIN TIP", fg=MUTED, bg=BG,
+            cards.grid_columnconfigure(c, weight=1, uniform="stats")
+        tk.Label(frame, text="LETZTER BLOCKHASH", fg=MUTED, bg=BG,
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=23)
         tk.Label(frame, textvariable=self.fields["hash"], fg=CYAN, bg=BG,
-                 font=("Consolas", 10), wraplength=760).pack(anchor="w", padx=23, pady=8)
+                 font=("Consolas", 10), wraplength=690).pack(anchor="w", padx=23, pady=8)
 
     def _field(self, parent, row, text, variable, browse=None):
         tk.Label(parent, text=text, bg=BG, fg=MUTED, font=("Segoe UI", 10)).grid(
             row=row, column=0, sticky="w", pady=10)
-        entry = ttk.Entry(parent, textvariable=variable, width=60)
+        entry = ttk.Entry(parent, textvariable=variable, width=24)
         entry.grid(row=row, column=1, sticky="ew", padx=(16, 8), pady=10)
         if browse is not None:
-            ttk.Button(parent, text="Browse", command=browse).grid(row=row, column=2, padx=5)
+            ttk.Button(parent, text="Auswählen", command=browse).grid(row=row, column=2, padx=5)
         parent.columnconfigure(1, weight=1)
 
     def _mining(self, frame):
-        self._heading(frame, "CPU mining", "Start or stop RandomX mining on an already-synchronized local VMRX daemon. Never mine to an unknown address.")
+        self._heading(frame, "CPU-Mining", "Beginne mit einem Thread. Prüfe deine vollständige Empfangsadresse und die Wiederherstellung deiner Wallet vor dem Start.")
+        tk.Label(frame, textvariable=self.tip, fg=CYAN, bg=BG, wraplength=700, justify="left").pack(anchor="w", padx=14, pady=8)
         form = tk.Frame(frame, bg=BG)
         form.pack(fill="x", padx=18, pady=22)
-        self._field(form, 0, "VMRX mining address", self.address)
-        tk.Label(form, text="CPU threads", bg=BG, fg=MUTED).grid(row=1, column=0, sticky="w", pady=12)
+        self._field(form, 0, "VMRX-Empfangsadresse", self.address)
+        tk.Label(form, text="CPU-Threads", bg=BG, fg=MUTED).grid(row=1, column=0, sticky="w", pady=12)
         spin = ttk.Spinbox(form, from_=1, to=min(os.cpu_count() or 1, 64), width=8, textvariable=self.threads)
         spin.grid(row=1, column=1, sticky="w", padx=16, pady=10)
-        ttk.Checkbutton(form, text="Use daemon background mining mode", variable=self.background_mining).grid(
+        ttk.Checkbutton(form, text="Hintergrundmodus des Nodes verwenden", variable=self.background_mining).grid(
             row=2, column=1, sticky="w", padx=16, pady=10)
         buttons = tk.Frame(frame, bg=BG)
         buttons.pack(anchor="w", padx=18)
-        ttk.Button(buttons, text="▶ Start mining", command=self.start_mining).pack(side="left", padx=(0, 12))
-        ttk.Button(buttons, text="■ Stop mining", command=self.stop_mining).pack(side="left")
-        tk.Label(frame, text="Mining runs in the daemon, not the GUI. Stopping affects all mining on the attached daemon.\n"
-                 "The node may return BUSY until it is synchronized. CPU load and power use can be significant.",
-                 bg=BG, fg=AMBER, justify="left", wraplength=760).pack(anchor="w", padx=18, pady=24)
+        ttk.Button(buttons, style="Primary.TButton", text="Mining starten", command=self.start_mining).pack(side="left", padx=(0, 12))
+        ttk.Button(buttons, text="Mining stoppen", command=self.stop_mining).pack(side="left")
+        tk.Label(frame, text="Mining läuft im Node und kann viel Strom verbrauchen. Stopp beendet sämtliches Mining auf diesem Node.",
+                 bg=BG, fg=AMBER, justify="left", wraplength=700).pack(anchor="w", padx=18, pady=24)
 
     def _node(self, frame):
-        self._heading(frame, "Local node", "Connect to a local VMRX daemon. A packaged Core is detected automatically, if present; otherwise choose an executable.")
+        self._heading(frame, "Lokaler Node", "Wähle einen separat geprüften VMRX Core (vmrxd). Ist er eingetragen? Dann kannst du mit den Vorgaben starten. Ändere Ports und Peer nur bei Bedarf.")
         form = tk.Frame(frame, bg=BG)
         form.pack(fill="x", padx=18, pady=(14, 6))
-        self._field(form, 0, "RPC port (localhost)", self.rpc_port)
-        self._field(form, 1, "Daemon binary", self.node_exe,
+        self._field(form, 0, "RPC-Port (lokal)", self.rpc_port)
+        self._field(form, 1, "Node-Programm", self.node_exe,
                     browse=lambda: self._browse_file(self.node_exe))
-        self._field(form, 2, "Blockchain data directory", self.node_dir,
+        self._field(form, 2, "Datenordner", self.node_dir,
                     browse=lambda: self._browse_dir(self.node_dir))
-        self._field(form, 3, "P2P port (localhost)", self.p2p_port)
-        self._field(form, 4, "Verified VMRX peer (optional)", self.peer)
+        self._field(form, 3, "P2P-Port (lokal)", self.p2p_port)
+        self._field(form, 4, "VMRX-Peer (optional)", self.peer)
         actions = tk.Frame(frame, bg=BG)
         actions.pack(anchor="w", padx=18, pady=14)
-        ttk.Button(actions, text="▶ Start local node", command=self.start_node).pack(side="left", padx=(0, 12))
-        ttk.Button(actions, text="■ Stop node I launched", command=self.stop_node).pack(side="left")
-        tk.Label(frame, text="VMRX mainnet preferred peers: 31.70.81.5:29780 and 217.154.93.20:29780 (availability not guaranteed).\n"
-                 "A filled peer uses non-exclusive priority connections and VMRX-only discovery.\nLeave empty for isolation. Local RPC/P2P bind to localhost; no Monero seeds.",
-                 bg=BG, fg=AMBER, justify="left", wraplength=800).pack(anchor="w", padx=18, pady=(10, 0))
+        ttk.Button(actions, style="Primary.TButton", text="Node starten", command=self.start_node).pack(side="left", padx=(0, 12))
+        ttk.Button(actions, text="Eigenen Node stoppen", command=self.stop_node).pack(side="left")
+        tk.Label(frame, text="Ein leeres Peer-Feld isoliert den Node. RPC und P2P lauschen nur lokal. "
+                 "Bevorzugte Peers sind 31.70.81.5:29780 und 217.154.93.20:29780. Verfügbarkeit ohne Gewähr.",
+                 bg=BG, fg=AMBER, justify="left", wraplength=690).pack(anchor="w", padx=18, pady=10)
 
     def _about(self, frame):
-        self._heading(frame, "About VMRX", "VargaMesh RX is a separate Monero-derived RandomX blockchain, NOT the SHA-256d VMESH mainnet.")
-        body = (
-            "VMRX mainnet — observed parameters (operator logs, 2026-10-24)\n\n"
-            "Consensus: RandomX / HF16  •  target: 120 seconds\n"
-            "Mainnet P2P: 29780  •  mainnet RPC: 29781 (localhost only)\n"
-            "Genesis: 405baab8805904ffb7d3643a5004c43b45fc3f5f4c97e712ba4c078a384139d4\n"
-            "Founder allocation: 200,000 VMRX in block 1 (PREMINE; mandatory disclosure)\n"
-            "Tail emission: 0.6 VMRX per target block; NO strict supply cap\n\n"
-            "This software is NOT independently audited. Wallet (Beta) is EXPERIMENTAL.\n"
-            "Native VMRX Core wallet-RPC performs all key/seed generation and transaction signing.\n"
-            "Founder seed restoration and real spend/receive verification are NOT yet resolved.\n"
-            "Never deposit significant funds before verifying seed restoration OFFLINE.\n"
-            "Never disclose wallet seeds, passwords or wallet key files.\n\n"
-            "Read the integrated wallet guide and official VMRX website for instructions."
-        )
-        tk.Label(frame, text=body, justify="left", anchor="nw", bg=SURFACE, fg=TEXT,
-                 padx=20, pady=20, wraplength=800, font=("Consolas", 10)).pack(fill="both", expand=True, padx=14, pady=18)
+        for heading, body in (
+            ("01   Node verbinden", "Unter Node → Node starten wählen. Fehlt das Programm, den separat geprüften VMRX Core auswählen: vmrxd.exe oder vmrxd. Nur ein eigenes VMRX-Datenverzeichnis verwenden."),
+            ("02   Synchronisierung abwarten", "Die Übersicht aktualisiert sich alle fünf Sekunden. Bei 0 Peers Internet und Peer-Feld prüfen. Bei Offline den RPC-Port (29781) und vmrx-node.log im Datenordner prüfen. Die Blockhöhe mit einer unabhängigen VMRX-Quelle abgleichen."),
+            ("03   Wallet absichern", "Wallet (Beta) → Dienst starten → Neu. Seed offline aufschreiben, verschlüsselte Dateien sichern und unter neuem Namen ab Höhe 0 wiederherstellen. Adressen vollständig vergleichen. Seeds und Passwörter niemals weitergeben."),
+            ("04   Mining steuern", "Geprüfte Adresse übernehmen, Threads wählen und Start bestätigen. Bei BUSY die Synchronisierung abwarten. Zum Beenden Mining stoppen, Wallet schließen, Dienst stoppen und den eigenen Node stoppen."),
+            ("Wallet-Beta · Risiken", "Kein unabhängiges Audit. Echte Zahlungstests und die Wiederherstellung der Gründer-Wallet sind ungeklärt. Keine größeren Beträge einzahlen. Überweisungen sind endgültig."),
+            ("VMRX · RandomX", "Eigenständiges Netzwerk, getrennt von Monero und VMESH. Blockziel 120 Sekunden. Block 1 enthält 200.000 VMRX Gründeranteil. Die Grundbelohnung sinkt bis zur späteren Untergrenze von 0,6 VMRX. Keine feste Obergrenze. Mining-Ausgaben reifen nach 60 Blöcken."),
+        ):
+            self._heading(frame, heading, body)
         import webbrowser
-        ttk.Button(frame, text="Open VMRX website · guides & documentation",
-                   command=lambda: webbrowser.open_new_tab(URL)).pack(anchor="w", padx=14, pady=8)
+        ttk.Button(frame, text="Projektseite im Auswählenr öffnen",
+                   command=lambda: webbrowser.open_new_tab(URL)).pack(anchor="w", padx=14, pady=18)
 
     def _browse_file(self, var):
         value = filedialog.askopenfilename(title="Choose VMRX daemon (vmrxd/monerod)")
@@ -241,7 +273,8 @@ class App(tk.Tk):
         if self.poll_pending:
             return
         try:
-            port = int(self.rpc_port.get())
+            endpoint = self.rpc_port.get().strip()
+            port = int(endpoint)
             client = VMRXRpc(port)
         except ValueError as exc:
             self.status.set(f"Invalid RPC port: {exc}")
@@ -253,8 +286,55 @@ class App(tk.Tk):
                 mining = client.mining_status()
             except RpcError:
                 mining = {}
-            return info, mining
+            return endpoint, info, mining
         self._task("poll", read)
+
+    def _display(self, info=None, mining=None):
+        for field in self.fields.values():
+            field.set("—")
+        self.progress.set(0)
+        port = self.rpc_port.get()
+        target_tab, action = 1, "Zum Node"
+        if info is None:
+            owned = self.child and self.child.poll() is None
+            title = "Node startet oder antwortet noch nicht" if owned else "Node nicht erreichbar"
+            tip = "Prüfe den RPC-Port und bei Bedarf vmrx-node.log." if owned else "Öffne den Node-Bereich und starte den lokalen VMRX Core."
+            self.status.set(f"Offline   ·   127.0.0.1:{port}")
+        else:
+            peers = sum(int(info.get(k + "_connections_count") or 0) for k in ("incoming", "outgoing"))
+            height = int(info.get("height") or 0)
+            goal = int(info.get("target_height") or 0)
+            ready = peers > 0 and bool(info.get("synchronized"))
+            self.fields["height"].set(str(height))
+            self.fields["peers"].set(str(peers))
+            self.fields["difficulty"].set(str(info.get("difficulty", "—")))
+            self.fields["hash"].set(str(info.get("top_block_hash", "—")))
+            if mining and "active" in mining:
+                self.fields["mining"].set("Aktiv" if mining["active"] else "Inaktiv")
+                self.fields["speed"].set(f"{mining.get('speed', 0)} H/s")
+            self.status.set(f"Verbunden   ·   127.0.0.1:{port}")
+            if not peers:
+                title, tip = "Keine Peers", "Mining gesperrt. Prüfe Internet und Peer-Eintrag im Node-Bereich."
+                sync = "Isoliert"
+            elif not ready:
+                title = "Blockchain wird synchronisiert"
+                tip = f"{height} von {goal} Blöcken geladen." if goal > height else "Warte auf die Bestätigung durch den Node."
+                sync = "Läuft"
+                if goal > height:
+                    self.progress.set(min(99.9, height * 100 / goal))
+                    sync = f"{self.progress.get():.1f} %"
+                target_tab, action = 4, "Zur Anleitung"
+            else:
+                self.progress.set(100)
+                sync = "Synchron"
+                target_tab, action = 2, "Zum Mining"
+                title, tip = "Node synchron", "Prüfe Blockhöhe und Empfangsadresse vor dem Mining."
+                if mining and mining.get("active"):
+                    title, tip = "Mining läuft", "Im Mining-Bereich kannst du das CPU-Mining stoppen."
+            self.fields["sync"].set(sync)
+        self.step.set(title)
+        self.tip.set(tip)
+        self.next_button.configure(text=action, command=lambda: self.tabs.select(target_tab))
 
     def _drain(self):
         try:
@@ -262,34 +342,10 @@ class App(tk.Tk):
                 task, ok, data = self.work_queue.get_nowait()
                 if task == "poll":
                     self.poll_pending = False
-                    if ok:
-                        info, mining = data
-                        self.fields["height"].set(str(info.get("height", "—")))
-                        self.fields["peers"].set(str(info.get("incoming_connections_count", 0) + info.get("outgoing_connections_count", 0)))
-                        self.fields["difficulty"].set(str(info.get("difficulty", "—")))
-                        peers = int(info.get("incoming_connections_count", 0)) + int(info.get("outgoing_connections_count", 0))
-                        # The RPC 'synchronized' flag alone cannot prove network
-                        # sync if this local daemon has no connected VMRX peers.
-                        if peers == 0:
-                            self.fields["sync"].set("ISOLATED — no peers")
-                        elif info.get("synchronized"):
-                            self.fields["sync"].set("Synchronized (peer connected)")
-                        else:
-                            self.fields["sync"].set("Syncing mainnet")
-                        self.fields["mining"].set("Active" if mining.get("active") else "Inactive")
-                        self.fields["speed"].set(f"{mining.get('speed', 0)} H/s")
-                        self.fields["hash"].set(str(info.get("top_block_hash", "—")))
-                        self.status.set("Connected to local VMRX daemon · 127.0.0.1")
+                    if ok and data[0] == self.rpc_port.get().strip():
+                        self._display(*data[1:])
                     else:
-                        self.fields["height"].set("Offline")
-                        self.fields["peers"].set("—")
-                        self.fields["difficulty"].set("—")
-                        self.fields["sync"].set("No local daemon")
-                        self.fields["mining"].set("—")
-                        self.fields["speed"].set("—")
-                        self.fields["hash"].set("—")
-                        self.status.set("No VMRX node listening on 127.0.0.1:" + self.rpc_port.get() +
-                                        " · Open Node Control, select your VMRX Core binary, and start the node.")
+                        self._display()
                 else:
                     if ok:
                         self.status.set(str(data))
@@ -305,18 +361,18 @@ class App(tk.Tk):
     def start_mining(self):
         address = self.address.get().strip()
         if not valid_mining_address(address):
-            messagebox.showerror("VMRX", "Invalid VMRX address format. Verify the full receiving address.")
+            messagebox.showerror("VMRX", "Ungültiges Format. Prüfe die vollständige VMRX-Adresse.")
             return
         try:
             threads = int(self.threads.get())
             port = int(self.rpc_port.get())
             if not (1 <= threads <= min(os.cpu_count() or 1, 64)):
                 raise ValueError("Invalid CPU thread count")
-        except ValueError as e:
-            messagebox.showerror("VMRX", str(e))
+        except (ValueError, tk.TclError):
+            messagebox.showerror("VMRX", "Bitte CPU-Threads und RPC-Port prüfen.")
             return
-        if not messagebox.askyesno("Start CPU mining?", f"Mine to the entered VMRX address with {threads} thread(s)?\n"
-                                   "CPU/power use can increase significantly. Confirm the address first."):
+        if not messagebox.askyesno("CPU-Mining starten?", f"Mit {threads} Thread(s) für diese Adresse minen?\n{address}\n"
+                                   "Adresse prüfen. CPU-Last und Stromverbrauch können stark steigen."):
             return
         background = bool(self.background_mining.get())
         def job():
@@ -332,17 +388,17 @@ class App(tk.Tk):
         self._task("action", job)
 
     def stop_mining(self):
-        if not messagebox.askyesno("Stop daemon mining?", "Stop CPU mining on the connected VMRX daemon?\nThis affects any miner on that daemon."):
+        if not messagebox.askyesno("Mining stoppen?", "CPU-Mining auf dem verbundenen Node stoppen?\nDas betrifft alle Miner auf diesem Node."):
             return
         try:
             port = int(self.rpc_port.get())
         except ValueError:
             return
-        self._task("action", lambda: (VMRXRpc(port).stop_mining(), "CPU mining stopped")[1])
+        self._task("action", lambda: (VMRXRpc(port).stop_mining(), "Mining gestoppt")[1])
 
     def start_node(self):
         if self.child and self.child.poll() is None:
-            messagebox.showinfo("VMRX", "GUI-launched daemon is already running")
+            messagebox.showinfo("VMRX", "Der eigene Node läuft bereits.")
             return
         try:
             rpc_port, p2p_port = int(self.rpc_port.get()), int(self.p2p_port.get())
@@ -350,15 +406,17 @@ class App(tk.Tk):
             self.child = launch_node(self.node_exe.get(), self.node_dir.get(),
                                      rpc_port, p2p_port, self.peer.get())
             self.status.set(f"VMRX local node launched (PID {self.child.pid})")
-            messagebox.showinfo("VMRX", "VMRX daemon started locally. Check Dashboard for sync status.")
+            self.tabs.select(0)
+            self._display()
+            self.refresh()
         except Exception as e:
-            messagebox.showerror("VMRX", f"Node was not started: {e}")
+            messagebox.showerror("VMRX", f"Node konnte nicht starten: {e}")
 
     def stop_node(self):
         if not self.child or self.child.poll() is not None:
-            messagebox.showinfo("VMRX", "No GUI-owned node is running. Existing services are never stopped.")
+            messagebox.showinfo("VMRX", "Kein eigener Node aktiv. Externe Dienste werden nicht gestoppt.")
             return
-        if not messagebox.askyesno("Stop VMRX node?", "Stop only the daemon process launched by this GUI?"):
+        if not messagebox.askyesno("Node stoppen?", "Den von dieser Anwendung gestarteten Node stoppen?"):
             return
         child = self.child
         self._task("action", lambda: self._terminate_owned(child))
@@ -368,13 +426,13 @@ class App(tk.Tk):
         child.terminate()
         try:
             child.wait(timeout=12)
-            return "GUI-owned VMRX daemon stopped"
+            return "Eigener Node gestoppt"
         except subprocess.TimeoutExpired:
             return "Daemon did not stop within 12 seconds. Inspect logs; no forced kill was performed."
 
     def _close(self):
         if self.child and self.child.poll() is None:
-            messagebox.showwarning("VMRX", "Stop the node you launched before closing the GUI.")
+            messagebox.showwarning("VMRX", "Bitte zuerst unter Node den eigenen Node stoppen.")
             return
         try:
             self.wallet_panel.shutdown()

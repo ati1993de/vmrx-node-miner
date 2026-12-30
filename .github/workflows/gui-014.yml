@@ -1,0 +1,69 @@
+name: Build and release desktop GUI 0.1.4
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/gui-014.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb xauth
+      - run: python -m pip install -r requirements-build.txt
+      - run: python -m unittest discover -s tests -v
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -c "from app import App; a=App(); a.withdraw(); a._display(); a.destroy()"
+          if ($LASTEXITCODE) { exit 1 }
+          ./scripts/build-windows.ps1
+          Compress-Archive -Path dist/VMRX-Node-Miner.exe,README.md,WALLET_GUIDE.md,SECURITY.md,LICENSE-DECISION.md,RELEASE_NOTES_v0.1.4.md -DestinationPath VMRX-GUI-0.1.4-windows-x64.zip
+      - if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a python -c "from app import App; a=App(); a.withdraw(); a._display(); a.destroy()"
+          bash scripts/build-linux.sh
+          tar -czf VMRX-GUI-0.1.4-linux-x64.tar.gz README.md WALLET_GUIDE.md SECURITY.md LICENSE-DECISION.md RELEASE_NOTES_v0.1.4.md -C dist VMRX-Node-Miner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ runner.os }}
+          path: VMRX-GUI-0.1.4-*
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: gui-*
+          merge-multiple: true
+          path: publish
+      - working-directory: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          unzip -t VMRX-GUI-0.1.4-windows-x64.zip
+          tar -tzf VMRX-GUI-0.1.4-linux-x64.tar.gz | grep -Fx VMRX-Node-Miner
+          sha256sum *.zip *.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          gh release create v0.1.4 --target "$GITHUB_SHA" --title 'VMRX 0.1.4 · Desktop GUI only | Deutsche Oberfläche' --notes-file ../RELEASE_NOTES_v0.1.4.md *.zip *.tar.gz SHA256SUMS
