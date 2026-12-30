@@ -45,6 +45,14 @@ class VMRXRpc:
             raise RpcError("Daemon returned an invalid JSON object")
         return result
 
+    def verify_identity(self) -> None:
+        """Use same genesis guard as wallet; reject wrong local blockchain."""
+        from wallet_backend import verify_vmrx_daemon, WalletError
+        try:
+            verify_vmrx_daemon(self.port)
+        except WalletError as exc:
+            raise RpcError(str(exc)) from None
+
     def info(self) -> dict:
         result = self.request("get_info")
         if result.get("status") not in ("OK", None):
