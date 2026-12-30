@@ -1,6 +1,6 @@
-# Wallet · GUI 0.1.4
+# Wallet · GUI 0.1.5
 
-[Deutsche Anleitung](README.md) · Version 0.1.4 benötigt separat geprüfte VMRX-Komponenten. Die folgenden Paketangaben und englischen Schaltflächen beziehen sich auf die frühere Wallet-Beta.
+[Deutsche Anleitung](README.md) · Version 0.1.5 benötigt separat geprüfte VMRX-Komponenten. Die folgenden Paketangaben und englischen Schaltflächen beziehen sich auf die frühere Wallet-Beta.
 
 # VMRX Wallet Beta — portable VMRX Node & Miner desktop
 

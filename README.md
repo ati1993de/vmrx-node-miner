@@ -1,15 +1,23 @@
-# VMRX Node & Miner · 0.1.4
+# VMRX Node & Miner · 0.1.5
 
-**Desktop-Oberfläche für Windows x64 und Linux x64** · [Releases](https://github.com/ati1993de/vmrx-node-miner/releases) · [VMRX Core](https://github.com/ati1993de/vmrx-core) · [Wallet-Details](WALLET_GUIDE.md) · [Sicherheit](SECURITY.md)
+[English guide](README.en.md) · **Desktop-Oberfläche für Windows x64 und Linux x64** · [Releases](https://github.com/ati1993de/vmrx-node-miner/releases) · [VMRX Core](https://github.com/ati1993de/vmrx-core) · [Wallet-Details](WALLET_GUIDE.md) · [Sicherheit](SECURITY.md)
 
 > **Nur die Oberfläche.** Diese Version enthält weder Node noch Wallet-Dienst. Windows blockierte bei der lokalen Prüfung das Windows-Archiv 0.1.3 als Virus oder potenziell unerwünschte Software. Ursache ungeklärt. Schutz aktiv lassen, blockierte Dateien nicht ausführen. Die Wallet ist experimentell und nicht unabhängig auditiert. Echte Zahlungen und die Wiederherstellung der Gründer-Wallet sind ungeklärt. Keine größeren Beträge einsetzen.
+
+## Neu in 0.1.5
+
+- Deutsch/Englisch direkt im Kopfbereich umschalten; Node, Mining und Wallet bleiben unverändert geöffnet.
+- Übersicht mit Zielhöhe, verbleibenden Blöcken, ein-/ausgehenden Peers, letztem Prüfzeitpunkt und klarer Empfehlung.
+- Mining-Schaltfläche gesperrt, bis der lokale VMRX-Mainnet-Genesis, Peers und Sync bestätigt sind. Nur GUI, keine automatische Installation oder Mining-Aktivierung.
+- Wallet-Guthaben und verfügbarer Betrag getrennt, Scan-Höhe, Bestätigungen, Empfangsadresse kopieren und ausdrückliche Versandbestätigung.
+- Grafischer Selbsttest ohne Node, Mining oder Wallet-RPC: `VMRX-Node-Miner --self-test`.
 
 ## Installation und Update
 
 1. Bisheriges Mining beenden, Wallet sichern und schließen, Wallet-Dienst und eigenen Node stoppen. Alte Datenordner und Sicherungen aufbewahren. Niemals einen Seed zum Aktualisieren eingeben.
 2. Unter Releases das **GUI**-Archiv und SHA256SUMS laden. Im Download-Ordner die Prüfsumme berechnen und vollständig vergleichen. Bei Abweichung abbrechen. Die Prüfsumme bestätigt die Übereinstimmung mit dem Download, keine Sicherheitsprüfung.
-   - Windows PowerShell · `Get-FileHash VMRX-GUI-0.1.4-windows-x64.zip -Algorithm SHA256`
-   - Linux · `sha256sum VMRX-GUI-0.1.4-linux-x64.tar.gz`
+   - Windows PowerShell · `Get-FileHash VMRX-GUI-0.1.5-windows-x64.zip -Algorithm SHA256`
+   - Linux · `sha256sum VMRX-GUI-0.1.5-linux-x64.tar.gz`
 3. In einen neuen Ordner entpacken. Windows per Doppelklick auf **VMRX-Node-Miner.exe** starten. Unter Linux im grafischen Desktop `./VMRX-Node-Miner` ausführen. Kein Installer, keine automatische Migration.
 4. Eine separat geprüfte, kompatible VMRX-Installation ist erforderlich. Ein laufender lokaler Node wird über Port 29781 erkannt. Alternativ unter **Node → Auswählen** die Datei **vmrxd.exe** oder **vmrxd** wählen. Nur VMRX-Daten verwenden. Standardordner ist `.vmrx-node` im Benutzerverzeichnis. Abweichende Pfade nach jedem Start erneut prüfen.
 
